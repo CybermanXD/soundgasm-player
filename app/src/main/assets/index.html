@@ -413,7 +413,7 @@ function settingsItem(label,desc,action){
 }
 function toggleEl(on,fn){
   const t=el("div","toggle"+(on?" on":""));
-  t.onclick=()=>{t.classList.toggle("on");fn(!t.classList.contains("on"))};
+  t.onclick=()=>{t.classList.toggle("on");fn(t.classList.contains("on"))};
   return t;
 }
 
@@ -516,7 +516,7 @@ async function renderSettings(out){
   /* About */
   out.push(el("h2",null,"About"));
   out.push(settingsItem("Soundgasm Player","A personal soundgasm player"));
-  out.push(settingsItem("Version","1.1.0"));
+  out.push(settingsItem("Version","1.2.0"));
 }
 
 /* ═══════ Main Render ═══════ */
