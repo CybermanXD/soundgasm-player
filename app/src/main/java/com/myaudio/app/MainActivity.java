@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private Dialog searchDialog;
     private int searchId = -1;
     private Runnable searchTimeoutRunnable; /* B4: ref so we can cancel on success */
+    private boolean triedGoogle; /* Phase 7: track search-engine fallback state */
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
         setup(web);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Bridge(), "Android");
+        PlayService.setWebView(web); /* Phase 5: give service a ref for JS callbacks */
         web.setWebChromeClient(new WebChromeClient()); // enables prompt() and confirm()
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -111,48 +113,105 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Runs the search in a real browser view. The dialog only appears if the search
-     * engine asks for a human check, which you complete yourself.
+     * Phase 7: Runs web search with auto-fallback.
+     * Tries DuckDuckGo first; if no results or error, falls back to Google.
      */
     private void search(int id, String query) {
         closeSearch("Replaced by a newer search");
         searchId = id;
+        triedGoogle = false;
+        searchWith(id, query, false);
+    }
+
+    private void searchWith(int id, String query, boolean useGoogle) {
         final WebView w = new WebView(this);
-        setup(w); // no JavaScript bridge here: this view shows an outside site
+        setup(w);
         final Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
         d.setContentView(w);
         d.setOnCancelListener(x -> closeSearch("Search cancelled"));
         searchDialog = d;
+
+        final String extractJs;
+        if (useGoogle) {
+            /* Google: grab every link pointing at soundgasm.net/u/ */
+            extractJs = "(function(){var r=[];document.querySelectorAll('a[href]').forEach(function(a){"
+                    + "var h=a.href;if(h.indexOf('soundgasm.net/u/')<0||h.indexOf('google.')>=0"
+                    + "||h.indexOf('webcache')>=0||h.indexOf('translate.')>=0)return;"
+                    + "var p=a.closest('div'),s=p?p.querySelector('[data-sncf],[class*=\"VwiC3b\"]'):null;"
+                    + "r.push({url:h,title:a.textContent||'',descr:s?s.textContent:''})});"
+                    + "return JSON.stringify({check:false,results:r})})()";
+        } else {
+            /* DuckDuckGo HTML: existing extraction logic */
+            extractJs = "(function(){var r=[].map.call(document.querySelectorAll('.result'),function(e){"
+                    + "var a=e.querySelector('a.result__a'),s=e.querySelector('.result__snippet');"
+                    + "if(!a)return null;var h=a.href,m=h.match(/[?&]uddg=([^&]+)/);"
+                    + "return{url:m?decodeURIComponent(m[1]):h,title:a.textContent,descr:s?s.textContent:''}}).filter(Boolean);"
+                    + "var c=!!document.querySelector('#challenge-form,.anomaly-modal__modal,[class*=anomaly]');"
+                    + "return JSON.stringify({check:c,results:r})})()";
+        }
+
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
-                String js = "(function(){var r=[].map.call(document.querySelectorAll('.result'),function(e){"
-                        + "var a=e.querySelector('a.result__a'),s=e.querySelector('.result__snippet');"
-                        + "if(!a)return null;var h=a.href,m=h.match(/[?&]uddg=([^&]+)/);"
-                        + "return{url:m?decodeURIComponent(m[1]):h,title:a.textContent,descr:s?s.textContent:''}}).filter(Boolean);"
-                        + "var c=!!document.querySelector('#challenge-form,.anomaly-modal__modal,[class*=anomaly]');"
-                        + "return JSON.stringify({check:c,results:r})})()";
-                v.evaluateJavascript(js, value -> {
+                v.evaluateJavascript(extractJs, value -> {
                     if (searchId != id) return;
                     try {
                         String json = (String) new org.json.JSONTokener(value).nextValue();
                         JSONObject o = new JSONObject(json);
-                        if (o.getBoolean("check")) {
+                        if (o.optBoolean("check", false)) {
+                            /* Captcha / anomaly challenge — show the WebView for the user */
                             if (!d.isShowing() && !isFinishing()) d.show();
                         } else {
-                            finishSearch(id, true, o.getJSONArray("results").toString());
+                            org.json.JSONArray results = o.getJSONArray("results");
+                            if (results.length() == 0 && !useGoogle && !triedGoogle) {
+                                /* Phase 7: DDG returned nothing — fallback to Google */
+                                triedGoogle = true;
+                                tidySearch();
+                                searchWith(id, query, true);
+                            } else {
+                                finishSearch(id, true, results.toString());
+                            }
                         }
                     } catch (Exception e) {
-                        finishSearch(id, false, "Could not read the search page");
+                        if (!useGoogle && !triedGoogle) {
+                            triedGoogle = true;
+                            tidySearch();
+                            searchWith(id, query, true);
+                        } else {
+                            finishSearch(id, false, "Could not read the search page");
+                        }
                     }
                 });
             }
         });
-        w.loadUrl("https://html.duckduckgo.com/html/?kp=-2&q=" + Uri.encode("site:soundgasm.net " + query));
+
+        String loadUrl = useGoogle
+                ? "https://www.google.com/search?q=" + Uri.encode("site:soundgasm.net " + query)
+                : "https://html.duckduckgo.com/html/?kp=-2&q=" + Uri.encode("site:soundgasm.net " + query);
+        w.loadUrl(loadUrl);
+
         /* B4: store timeout runnable so we can cancel it in finishSearch */
         searchTimeoutRunnable = () -> {
-            if (searchId == id && !d.isShowing()) finishSearch(id, false, "Search timed out");
+            if (searchId == id && !d.isShowing()) {
+                if (!useGoogle && !triedGoogle) {
+                    triedGoogle = true;
+                    tidySearch();
+                    searchWith(id, query, true);
+                } else {
+                    finishSearch(id, false, "Search timed out");
+                }
+            }
         };
         ui.postDelayed(searchTimeoutRunnable, SEARCH_TIMEOUT_MS);
+    }
+
+    /** Dismiss current search dialog and cancel timeout without finishing the search. */
+    private void tidySearch() {
+        if (searchTimeoutRunnable != null) {
+            ui.removeCallbacks(searchTimeoutRunnable);
+            searchTimeoutRunnable = null;
+        }
+        if (searchDialog != null) searchDialog.dismiss();
+        searchDialog = null;
     }
 
     private void finishSearch(int id, boolean ok, String data) {
@@ -185,23 +244,41 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void search(int id, String query) {
             ui.post(() -> MainActivity.this.search(id, query));
         }
-        @JavascriptInterface public void playing() {
+        /** Phase 5: Start foreground service with track metadata for rich notification. */
+        @JavascriptInterface public void playing(String title, String artist) {
             ui.post(() -> {
-                try { startForegroundService(new Intent(MainActivity.this, PlayService.class)); } catch (Exception ignored) { }
+                try {
+                    Intent i = new Intent(MainActivity.this, PlayService.class);
+                    i.putExtra("title", title != null ? title : "");
+                    i.putExtra("artist", artist != null ? artist : "");
+                    startForegroundService(i);
+                } catch (Exception ignored) { }
             });
         }
-        /* B2: JS calls this on pause to stop the foreground service */
+        /** Phase 5: Update notification to paused state (keep service alive). */
+        @JavascriptInterface public void paused(String title, String artist) {
+            ui.post(() -> {
+                try {
+                    Intent i = new Intent(MainActivity.this, PlayService.class);
+                    i.setAction(PlayService.ACTION_UPDATE);
+                    i.putExtra("title", title != null ? title : "");
+                    i.putExtra("artist", artist != null ? artist : "");
+                    i.putExtra("playing", false);
+                    startService(i);
+                } catch (Exception ignored) { }
+            });
+        }
+        /** B2: Full stop — tear down service when playback truly ends. */
         @JavascriptInterface public void stopped() {
             ui.post(() -> {
                 try {
-                    Intent stop = new Intent(MainActivity.this, PlayService.class);
-                    stop.setAction(PlayService.ACTION_STOP);
-                    startService(stop);
+                    startService(new Intent(MainActivity.this, PlayService.class)
+                            .setAction(PlayService.ACTION_STOP));
                 } catch (Exception ignored) { }
             });
         }
         @JavascriptInterface public void open(String url) {
-            if (url.startsWith("https://")) ui.post(() -> openOutside(url));
+            if (url != null && url.startsWith("https://")) ui.post(() -> openOutside(url));
         }
     }
 

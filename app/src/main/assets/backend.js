@@ -144,13 +144,13 @@ async function add(value){
 
 async function webSearch(q){
   q=q.trim();if(!q)return [];
-  if(BLOCKED.test(q))throw Error("That search is not allowed");
+  if(localStorage.getItem("contentFilter")!=="off"&&BLOCKED.test(q))throw Error("That search is not allowed");
   const out=[],seen=new Set();
   for(const r of JSON.parse(await native("search",q))){
     const url=cleanUrl(r.url);if(!TRACK.test(url)||seen.has(url))continue;seen.add(url);
     const [artist,slug]=url.split("/u/")[1].split("/");
     let title=r.title.trim();if(!title||/soundgasm/i.test(title))title=slugTitle(slug);
-    if(BLOCKED.test([title,r.descr,slugTitle(slug)].join(" ")))continue;
+    if(localStorage.getItem("contentFilter")!=="off"&&BLOCKED.test([title,r.descr,slugTitle(slug)].join(" ")))continue;
     out.push({url,artist,title,descr:r.descr.trim(),web:true});
   }
   return out;
@@ -179,6 +179,9 @@ async function api(path,body){
   /* Sources */
   if(p==="/api/sources/list")return getSources();
   if(p==="/api/sources/save"){saveSources(body);return {ok:true}}
+  /* Export / Import (Phase 6) */
+  if(p==="/api/export")return{tracks:library,fav:JSON.parse(localStorage.getItem("fav")||"[]"),lists:JSON.parse(localStorage.getItem("lists")||"{}"),recent:JSON.parse(localStorage.getItem("recent")||"[]"),pos:JSON.parse(localStorage.getItem("pos")||"{}"),sources:getSources()};
+  if(p==="/api/import"){if(body.tracks){library=body.tracks;await store()}if(body.fav)localStorage.setItem("fav",JSON.stringify(body.fav));if(body.lists)localStorage.setItem("lists",JSON.stringify(body.lists));if(body.recent)localStorage.setItem("recent",JSON.stringify(body.recent));if(body.pos)localStorage.setItem("pos",JSON.stringify(body.pos));if(body.sources)saveSources(body.sources);return{ok:true}}
   /* Cache */
   if(p==="/api/cache/clear"){await clearCatalogCache();return {ok:true}}
   throw Error("Not found");
