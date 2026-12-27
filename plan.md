@@ -1397,7 +1397,7 @@ Removed:
 - [ ] Create App namespace, wire modules
 - [ ] Verify all existing functionality still works
 
-### Phase 2 — GitHub Catalog Repo (Day 4-5) ✅ DONE (needs Cloudflare Pages setup)
+### Phase 2 — GitHub Catalog Repo (Day 4-5) ✅ DONE
 
 - [x] Create soundgasm-catalog repo structure → `soundgasm-catalog/`
 - [x] Write scrape-profiles.js → `scripts/scrape-profiles.js`
@@ -1410,8 +1410,8 @@ Removed:
 - [x] Create GitHub repo → https://github.com/CybermanXD/soundgasm-catalog
 - [x] Push code with workflow files
 - [x] Enable Actions write permissions via API
-- [ ] **MANUAL**: Create Cloudflare Pages project → connect repo → output dir: `data`
-- [ ] **MANUAL**: Note pages.dev URL and update DEFAULT_SOURCE in backend.js if different from `soundgasm-catalog.pages.dev`
+- [x] Create Cloudflare Pages project → connect repo → output dir: `data`
+- [x] Pages URL: `soundgasm-catalog.pages.dev` (matches DEFAULT_SOURCE in backend.js)
 
 ### Phase 3 — Catalog Integration in App (Day 6-7) ✅ DONE
 
