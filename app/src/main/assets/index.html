@@ -87,6 +87,7 @@ button{transition:transform .15s cubic-bezier(.34,1.56,.64,1),opacity .12s,backg
 .empty{text-align:center;padding:48px 24px;color:#a7a7a7}.empty svg{width:64px;height:64px;margin-bottom:16px;opacity:.4}.empty p{margin:8px 0}
 /* History chip */
 .history-chip{background:#1a1a1a;border:1px solid #333}
+.desc-section{padding:24px 0 48px;opacity:.85;line-height:1.6;font-size:14px}.desc-section h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}}@keyframes up{from{transform:translateY(100%)}}
 @keyframes shimmer{to{background-position:200% 0}}@keyframes rowIn{from{opacity:0;transform:translateY(8px)}}
 @keyframes coverIn{from{transform:scale(.6);opacity:0}}
@@ -224,7 +225,15 @@ function menu(t){
     ["Play next",()=>{const i=queue.findIndex(x=>cur&&x.url===cur.url);queue.splice(i+1,0,t);haptic();toast("Will play next")}],
     ["Add to queue",()=>{queue.push(t);haptic();toast("Added to queue")}],
     ["Add to playlist",()=>sheet("Add to playlist",[["+ New playlist",async()=>{const n=(await customPrompt("Playlist name:")||"").trim();if(n)addTo(n,t)}],...Object.keys(lists).map(n=>[n,()=>addTo(n,t)])])],
-    ...(t.descr?[["Show description",()=>sheet("Description",[["",null]])&&false||toast(t.descr)]]:[] ),
+    ["Speed: "+au.playbackRate+"×",()=>{const r=[1,1.25,1.5,2,.75];au.defaultPlaybackRate=au.playbackRate=r[(r.indexOf(au.playbackRate)+1)%r.length];haptic();toast("Speed: "+au.playbackRate+"×")}],
+    ["Sleep timer"+(sleepEOT?" (end of track)":""),()=>sheet("Sleep timer",[
+      ["Off",()=>{clearTimeout(sleepT);sleepEOT=false;toast("Timer off")}],
+      ["15 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),15*60000);toast("Stops in 15 min")}],
+      ["30 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),30*60000);toast("Stops in 30 min")}],
+      ["45 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),45*60000);toast("Stops in 45 min")}],
+      ["60 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),60*60000);toast("Stops in 60 min")}],
+      ["End of this track",()=>{clearTimeout(sleepT);sleepEOT=true;toast("Stopping after this track")}]
+    ])],
     ["Add artist to library",()=>addArtist(t.artist)],
     ["Go to artist",()=>open_({type:"artist",name:t.artist})],
     ...(detail&&detail.type==="list"?[["Remove from this playlist",()=>{lists[detail.name]=lists[detail.name].filter(x=>x.url!==t.url);save("lists",lists);render()}]]:[])
@@ -237,8 +246,8 @@ const liked_=t=>fav.some(f=>f.url===t.url);
 async function like(t){
   const old=fav.find(f=>f.url===t.url);
   try{
-    if(old){if(old.added)await api("/api/unsave",{url:t.url});fav=fav.filter(f=>f.url!==t.url);toast("Removed from Liked")}
-    else{const r=(t.web||t.catalog)?await api("/api/save",t):{added:false};fav=[{...t,added:r.added},...fav.filter(f=>f.url!==t.url)];toast(r.added?"Liked and added to your library":"Added to Liked")}
+    if(old){if(old.added)await api("/api/unsave",{url:t.url});fav=fav.filter(f=>f.url!==t.url)}
+    else{const r=(t.web||t.catalog)?await api("/api/save",t):{added:false};fav=[{...t,added:r.added},...fav.filter(f=>f.url!==t.url)]}
   }catch(e){return toast(e.message)}
   save("fav",fav);player();hearts();haptic();
   if(tab!=="search"||detail)render();
@@ -301,6 +310,7 @@ function adder(title,hint,label){
   return el("div",null,el("h2",null,title),el("div","field",i,btn("pill go",label,go_)));
 }
 const webCache=new Map(load("web",[]));
+const webPage=new Map();
 const skeleton=()=>el("div",null,...Array.from({length:6},()=>el("div","row skel",el("div","cover"),el("div","main",el("i"),el("i")))));
 const populated=new Set();
 async function addArtist(name){
@@ -332,10 +342,18 @@ async function webResults(id,box){
     if(hc)box.prepend(hc);
     return;
   }
-  if(!webCache.has(q)){box.replaceChildren(skeleton());const found=await api("/api/web?"+new URLSearchParams({q}));if(found.length){webCache.set(q,found);save("web",[...webCache].slice(-50))}}
+  if(!webCache.has(q)){box.replaceChildren(skeleton());const found=await api("/api/web?"+new URLSearchParams({q}));if(found.length){webCache.set(q,found);save("web",[...webCache].slice(-50))};webPage.set(q,1)}
   if(id!==req||!box.isConnected)return;
   const list=webCache.get(q)||[];
-  box.replaceChildren(el("p","sub",list.length+" results from soundgasm"),...(list.length?[el("p","sub","Tap an artist to add all their tracks"),artistChips(list),actions(list)]:[]),songList(list,"Nothing found. Try fewer or different words, or switch to Catalog search."));
+  const moreBtn=btn("pill go","Show more",async()=>{
+    const pg=(webPage.get(q)||1)+1;moreBtn.textContent="Loading…";moreBtn.disabled=true;
+    try{const more=await api("/api/web/more?"+new URLSearchParams({q,page:pg}));
+      if(more.length){const old=webCache.get(q)||[],seen=new Set(old.map(t=>t.url)),fresh=more.filter(t=>!seen.has(t.url));
+        webCache.set(q,[...old,...fresh]);save("web",[...webCache].slice(-50));webPage.set(q,pg)}
+      const nid=++req;webResults(nid,box);
+    }catch(e){toast(e.message);moreBtn.textContent="Show more";moreBtn.disabled=false}
+  });
+  box.replaceChildren(el("p","sub",list.length+" results from soundgasm"),...(list.length?[el("p","sub","Tap an artist to add all their tracks"),artistChips(list),actions(list)]:[]),songList(list,"Nothing found. Try fewer or different words, or switch to Catalog search."),...(list.length?[moreBtn]:[]));
   saveSearch(q);
 }
 
@@ -481,7 +499,7 @@ async function renderSettings(out){
 
   /* Backup */
   out.push(el("h2",null,"Backup"));
-  out.push(settingsItem("Export library","Download all data as JSON",btn("pill",icon("download"),exportData)));
+  out.push(settingsItem("Export library","Download all data as JSON",ib("download",exportData,"pill")));
   out.push(settingsItem("Import library","Restore from a backup file",btn("pill","Import",importData)));
 
   /* Storage */
@@ -498,7 +516,7 @@ async function renderSettings(out){
   /* About */
   out.push(el("h2",null,"About"));
   out.push(settingsItem("Soundgasm Player","A personal soundgasm player"));
-  out.push(settingsItem("Version","1.0.0"));
+  out.push(settingsItem("Version","1.1.0"));
 }
 
 /* ═══════ Main Render ═══════ */
@@ -646,27 +664,17 @@ function player(){
   m.hidden=false;
   m.replaceChildren(avatar(cur.artist),btn("main",[el("div","one",cur.title),el("div","sub one",cur.artist)],()=>full(true)),
     ib("heart",()=>{haptic();like(cur)},"icon"+(liked?" on":""),liked),playBtn("icon"),line);
-  setupMarquee(m,".one");
   if(!$("full").hidden){
     const seek=el("input");seek.type="range";seek.id="seek";seek.min=0;seek.max=1000;seek.oninput=()=>{if(au.duration)au.currentTime=seek.value/1000*au.duration};
     const a=el("span","sub"),b=el("span","sub");a.id="t1";b.id="t2";
     $("full").replaceChildren(
       el("div","ctl",ib("down",()=>full(false)),el("span","sub","NOW PLAYING"),ib("more",()=>menu(cur))),
       avatar(cur.artist),
-      el("div","ctl",el("div",null,el("h2",null,cur.title),el("div","sub",cur.artist)),ib("heart",()=>{haptic();like(cur)},"icon"+(liked?" on":""),liked)),
+      el("div","ctl",el("div",null,el("h2",null,cur.title),btn("sub",cur.artist,()=>{full(false);open_({type:"artist",name:cur.artist})})),ib("heart",()=>{haptic();like(cur)},"icon"+(liked?" on":""),liked)),
       el("div",null,seek,el("div","ctl",a,b)),
       el("div","ctl",ib("shuffle",()=>{shuffle=!shuffle;haptic();player()},"icon"+(shuffle?" on":"")),ib("prev",()=>step(-1),"icon",true),playBtn("big"),
         ib("next",()=>step(1),"icon",true),ib("repeat",()=>{repeat=!repeat;haptic();player()},"icon"+(repeat?" on":""))),
-      el("div","ctl",btn("pill","−15s",()=>au.currentTime-=15),btn("pill",au.playbackRate+"×",()=>{const r=[1,1.25,1.5,2,.75];au.defaultPlaybackRate=au.playbackRate=r[(r.indexOf(au.playbackRate)+1)%r.length];player()}),
-        btn("pill",icon("clock")+(sleepEOT?" ·":""),()=>sheet("Sleep timer",[
-          ["Off",()=>{clearTimeout(sleepT);sleepEOT=false;toast("Timer off")}],
-          ["15 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),15*60000);toast("Stops in 15 min")}],
-          ["30 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),30*60000);toast("Stops in 30 min")}],
-          ["45 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),45*60000);toast("Stops in 45 min")}],
-          ["60 minutes",()=>{sleepEOT=false;clearTimeout(sleepT);sleepT=setTimeout(()=>au.pause(),60*60000);toast("Stops in 60 min")}],
-          ["End of this track",()=>{clearTimeout(sleepT);sleepEOT=true;toast("Stopping after this track")}]
-        ])),
-        btn("pill","+15s",()=>au.currentTime+=15)));
+      ...(cur.descr?[el("div","desc-section",el("h3","sub","Description"),el("p",null,cur.descr))]:[]));
     setupMarquee($("full"),"h2");
   }
   progress();

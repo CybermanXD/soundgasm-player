@@ -120,10 +120,21 @@ public class MainActivity extends Activity {
         closeSearch("Replaced by a newer search");
         searchId = id;
         triedGoogle = false;
-        searchWith(id, query, false);
+        searchWith(id, query, false, 0);
+    }
+
+    private void searchPage(int id, String query, int page) {
+        closeSearch("Replaced by a newer search");
+        searchId = id;
+        triedGoogle = false;
+        searchWith(id, query, false, page);
     }
 
     private void searchWith(int id, String query, boolean useGoogle) {
+        searchWith(id, query, useGoogle, 0);
+    }
+
+    private void searchWith(int id, String query, boolean useGoogle, int page) {
         final WebView w = new WebView(this);
         setup(w);
         final Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
@@ -184,9 +195,15 @@ public class MainActivity extends Activity {
             }
         });
 
-        String loadUrl = useGoogle
-                ? "https://www.google.com/search?q=" + Uri.encode("site:soundgasm.net " + query)
-                : "https://html.duckduckgo.com/html/?kp=-2&q=" + Uri.encode("site:soundgasm.net " + query);
+        int offset = page > 1 ? (page - 1) * 30 : 0;
+        String loadUrl;
+        if (useGoogle) {
+            loadUrl = "https://www.google.com/search?q=" + Uri.encode("site:soundgasm.net " + query)
+                    + (offset > 0 ? "&start=" + offset : "");
+        } else {
+            loadUrl = "https://html.duckduckgo.com/html/?kp=-2&q=" + Uri.encode("site:soundgasm.net " + query)
+                    + (offset > 0 ? "&s=" + offset : "");
+        }
         w.loadUrl(loadUrl);
 
         /* B4: store timeout runnable so we can cancel it in finishSearch */
@@ -243,6 +260,11 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void search(int id, String query) {
             ui.post(() -> MainActivity.this.search(id, query));
+        }
+        @JavascriptInterface public void searchPage(int id, String query, String page) {
+            int p = 1; try { p = Integer.parseInt(page); } catch (Exception e) {}
+            final int pg = p;
+            ui.post(() -> MainActivity.this.searchPage(id, query, pg));
         }
         /** Phase 5: Start foreground service with track metadata for rich notification. */
         @JavascriptInterface public void playing(String title, String artist) {

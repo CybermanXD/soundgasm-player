@@ -1,6 +1,6 @@
 /* The app's "server": library storage, soundgasm page reading, search, and catalog. */
 const waiting=new Map();let nextId=0;
-const native=(method,arg)=>new Promise((ok,fail)=>{const id=++nextId;waiting.set(id,{ok,fail});Android[method](id,arg)});
+const native=(method,...args)=>new Promise((ok,fail)=>{const id=++nextId;waiting.set(id,{ok,fail});Android[method](id,...args)});
 window.__reply=(id,good,data)=>{const w=waiting.get(id);if(!w)return;waiting.delete(id);good?w.ok(data):w.fail(Error(data))};
 
 const BLOCKED=/\b(loli\w*|shota\w*|under\s?age\w*|pre-?teens?|child(ren)?|kids?|minors?|(1[0-7]|[1-9])\s?(yo|y\/o|years?[\s-]old))\b/i;
@@ -63,12 +63,8 @@ async function catalogSearch(q){
   return unique.filter(t=>ok(t)).map(t=>({...t,catalog:true}));
 }
 
-/* Submit a creator to the catalog (best-effort) + add locally */
-async function submitCreator(name){
-  name=name.trim();
-  if(!/^[A-Za-z0-9_-]{1,40}$/.test(name))throw Error("Invalid creator name");
-  const localResult=await indexArtist(name);
-  /* Best-effort: try to notify catalog backend */
+/* Best-effort catalog submission (fire-and-forget) */
+async function catalogSubmitBestEffort(name){
   const sources=getSources().filter(s=>s.enabled);
   for(const src of sources){
     try{
@@ -78,6 +74,15 @@ async function submitCreator(name){
       });break;
     }catch{}
   }
+}
+
+/* Submit a creator to the catalog (best-effort) + add locally — accepts URLs too */
+async function submitCreator(value){
+  value=value.trim().replace(/\/+$/,"");
+  const name=value.includes("/u/")?value.split("/u/").pop().split("/")[0]:value;
+  if(!/^[A-Za-z0-9_-]{1,40}$/.test(name))throw Error("Invalid creator name or link");
+  const localResult=await indexArtist(name);
+  catalogSubmitBestEffort(name);
   return localResult;
 }
 
@@ -139,14 +144,17 @@ async function add(value){
   if(TRACK.test(link)){await addTrack({url:link,title:slugTitle(link.split("/").pop())});return {artist:link.split("/u/")[1].split("/")[0],count:1}}
   const name=value.trim().replace(/\/+$/,"").split("/u/").pop().split("/")[0];
   if(!/^[A-Za-z0-9_-]{1,40}$/.test(name))throw Error("Enter a creator name, profile link or track link");
-  return indexArtist(name);
+  const result=await indexArtist(name);
+  catalogSubmitBestEffort(name);
+  return result;
 }
 
-async function webSearch(q){
+async function webSearch(q,page){
   q=q.trim();if(!q)return [];
   if(localStorage.getItem("contentFilter")!=="off"&&BLOCKED.test(q))throw Error("That search is not allowed");
   const out=[],seen=new Set();
-  for(const r of JSON.parse(await native("search",q))){
+  const raw=page&&page>1?await native("searchPage",q,String(page)):await native("search",q);
+  for(const r of JSON.parse(raw)){
     const url=cleanUrl(r.url);if(!TRACK.test(url)||seen.has(url))continue;seen.add(url);
     const [artist,slug]=url.split("/u/")[1].split("/");
     let title=r.title.trim();if(!title||/soundgasm/i.test(title))title=slugTitle(slug);
@@ -164,6 +172,7 @@ async function api(path,body){
   if(p==="/api/stream"){const url=q("url");if(!TRACK.test(url))throw Error("Bad track link");
     const m=(await native("fetch",url)).match(MEDIA);if(!m)throw Error("No audio found on that page");return {src:m[0]}}
   if(p==="/api/web")return webSearch(q("q"));
+  if(p==="/api/web/more")return webSearch(q("q"),parseInt(q("page"))||2);
   if(p==="/api/add")return add(body.artist);
   if(p==="/api/save"){if(!TRACK.test(body.url))throw Error("Bad track link");return {added:await addTrack(body)}}
   if(p==="/api/unsave"){library=library.filter(t=>t.url!==body.url);await store();return {ok:true}}
