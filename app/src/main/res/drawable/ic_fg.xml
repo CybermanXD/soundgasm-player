@@ -1,3 +1,74 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1ED760" android:pathData="M42,36 L76,54 L42,72 Z"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- Left wing/horn -->
+    <path
+        android:pathData="M292,470 C245,370 255,255 335,180 C335,270 385,335 465,350 Z"
+        android:fillColor="#ff3d71"
+        android:strokeColor="#ff3d71"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+
+    <!-- Right wing/horn (mirrored) -->
+    <path
+        android:pathData="M732,470 C779,370 769,255 689,180 C689,270 639,335 559,350 Z"
+        android:fillColor="#ff3d71"
+        android:strokeColor="#ff3d71"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+
+    <!-- Main circle -->
+    <path
+        android:pathData="M267,565 A245,245,0,1,0,757,565 A245,245,0,1,0,267,565 Z"
+        android:fillColor="#ff3d71"/>
+
+    <!-- Sound bar 1 (shortest left) -->
+    <path
+        android:pathData="M381,540 A17,17,0,0,1,398,557 L398,573 A17,17,0,0,1,381,590 A17,17,0,0,1,364,573 L364,557 A17,17,0,0,1,381,540 Z"
+        android:fillColor="#ffffff"/>
+
+    <!-- Sound bar 2 -->
+    <path
+        android:pathData="M447,510 A17,17,0,0,1,464,527 L464,603 A17,17,0,0,1,447,620 A17,17,0,0,1,430,603 L430,527 A17,17,0,0,1,447,510 Z"
+        android:fillColor="#ffffff"/>
+
+    <!-- Sound bar 3 (tallest center) -->
+    <path
+        android:pathData="M513,482.5 A17,17,0,0,1,530,499.5 L530,630.5 A17,17,0,0,1,513,647.5 A17,17,0,0,1,496,630.5 L496,499.5 A17,17,0,0,1,513,482.5 Z"
+        android:fillColor="#ffffff"/>
+
+    <!-- Sound bar 4 -->
+    <path
+        android:pathData="M579,510 A17,17,0,0,1,596,527 L596,603 A17,17,0,0,1,579,620 A17,17,0,0,1,562,603 L562,527 A17,17,0,0,1,579,510 Z"
+        android:fillColor="#ffffff"/>
+
+    <!-- Sound bar 5 (shortest right) -->
+    <path
+        android:pathData="M645,540 A17,17,0,0,1,662,557 L662,573 A17,17,0,0,1,645,590 A17,17,0,0,1,628,573 L628,557 A17,17,0,0,1,645,540 Z"
+        android:fillColor="#ffffff"/>
+
+    <!-- Tail connecting stroke -->
+    <path
+        android:pathData="M650,735 L690,745"
+        android:strokeColor="#ff3d71"
+        android:strokeWidth="36"
+        android:strokeLineCap="round"/>
+
+    <!-- Tail curve (translated -12,-6 from original) -->
+    <path
+        android:pathData="M688,744 C788,824 888,754 858,644"
+        android:strokeColor="#ff3d71"
+        android:strokeWidth="36"
+        android:strokeLineCap="round"/>
+
+    <!-- Tail tip arrow (translated -12,-6 from original) -->
+    <path
+        android:pathData="M840,564 L906,656 L814,674 Z"
+        android:fillColor="#ff3d71"
+        android:strokeColor="#ff3d71"
+        android:strokeWidth="20"
+        android:strokeLineJoin="round"/>
 </vector>
